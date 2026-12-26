@@ -386,3 +386,33 @@ test('only a status failure is renamed after its response', t => {
   })
   t.is(redactError(error).message, 'read failed')
 })
+
+test('the reason phrase of the server is not copied into the error', t => {
+  for (const [statusCode, expected] of [
+    [403, 'Response code 403 (Forbidden)'],
+    [599, 'Response code 599 (Unknown)']
+  ]) {
+    const failure = statusFailure({ message: 'failed', stack: undefined })
+    failure.response = { statusCode, statusMessage: `/?token=${SECRET}` }
+    t.is(redactError(failure).message, expected)
+  }
+})
+
+const parsingFailure = () =>
+  Object.assign(
+    new Error(`Unexpected token in "https://a.test/?token=${SECRET}"`),
+    { name: 'ParseError' }
+  )
+
+test('a stack read before the URL left the message names no secret', t => {
+  const error = parsingFailure()
+  t.true(error.stack.includes(SECRET))
+  error.message = 'Unexpected token'
+  namesNoSecret(t, redactError(error))
+})
+
+test('the cause of an error is redacted too', t => {
+  const cause = parsingFailure()
+  namesNoSecret(t, redactError(new Error('aborted', { cause })))
+  t.is(cause.message, 'Unexpected token')
+})

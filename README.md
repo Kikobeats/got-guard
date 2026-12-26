@@ -47,7 +47,7 @@ const refuseReservedLiteral = ({ url }) => {
 module.exports = { hooks: { beforeRequest: [refuseReservedLiteral] } }
 ```
 
-A proxy resolves the target by itself, so the lookup never sees it either. Use `resolvesToReserved` before a proxied request.
+A proxy resolves the target by itself, so the lookup never sees it either. `resolvesToReserved` rejects the obvious targets before a proxied request, but it is not enough on its own: the name can answer a public address to you and a reserved one to the proxy. The proxy, or the network it runs in, has to refuse reserved destinations on the connections it opens, redirects included.
 
 ## API
 
@@ -77,7 +77,7 @@ The error of a refused address. Its `code` is `ERESERVEDADDRESSRANGE`, also expo
 
 ### redactError(error)
 
-Takes the URL out of the message and the stack of a got error, and hides its request options from `JSON.stringify` and `util.inspect`. The options stay readable in the code. It returns the same error.
+Takes the URL out of the message and the stack of a got error and of its cause, and hides its request options from `JSON.stringify` and `util.inspect`. The options stay readable in the code. It returns the same error.
 
 ### redactBypassedErrors
 

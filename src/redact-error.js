@@ -1,6 +1,7 @@
 'use strict'
 
 const { errorMonitor } = require('events')
+const { STATUS_CODES } = require('http')
 
 const REQUEST_DETAILS = ['options', 'input', 'base']
 
@@ -10,13 +11,14 @@ const PARSED_URL = / in "https?:\/\/[^"]*"/g
 
 const STACK_FRAME = /^\s+at /
 
-const messageOf = error => {
+const safeMessageOf = error => {
   if (error.name === 'HTTPError' && error.response) {
-    const { statusCode, statusMessage } = error.response
-    return `Response code ${statusCode} (${statusMessage})`
+    const { statusCode } = error.response
+    return `Response code ${statusCode} (${
+      STATUS_CODES[statusCode] ?? 'Unknown'
+    })`
   }
   if (error.name === 'ParseError') return error.message.replace(PARSED_URL, '')
-  return error.message
 }
 
 const rewriteMessage = (error, message) => {
@@ -27,21 +29,23 @@ const rewriteMessage = (error, message) => {
 }
 
 const hide = (error, property) => {
-  if (error?.[property] === undefined) return
+  if (error[property] === undefined) return
   Object.defineProperty(error, property, {
     value: error[property],
     enumerable: false
   })
 }
 
+const redactOne = error => {
+  if (error === null || error === undefined) return
+  const message = safeMessageOf(error)
+  if (message !== undefined) rewriteMessage(error, message)
+  REQUEST_DETAILS.forEach(property => hide(error, property))
+}
+
 const redactError = error => {
-  if (error === null || error === undefined) return error
-  const message = messageOf(error)
-  if (message !== error.message) rewriteMessage(error, message)
-  REQUEST_DETAILS.forEach(property => {
-    hide(error, property)
-    hide(error.cause, property)
-  })
+  redactOne(error)
+  redactOne(error?.cause)
   return error
 }
 

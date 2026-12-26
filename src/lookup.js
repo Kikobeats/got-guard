@@ -1,5 +1,7 @@
 'use strict'
 
+const dns = require('dns')
+
 const ReservedAddressRangeError = require('./reserved-address-error')
 const { isReserved } = require('./addresses')
 
@@ -22,6 +24,19 @@ const toEntries = (result, resultFamily) => {
     entries.push({ address, family: familyOf(address, family) })
   }
   return entries
+}
+
+const toMapped = ({ address }) => ({ address: `::ffff:${address}`, family: 6 })
+
+const selectFamily = (entries, family, hints) => {
+  if (!family) return entries
+  const matching = entries.filter(entry => entry.family === family)
+  const isMapping =
+    family === 6 &&
+    hints & dns.V4MAPPED &&
+    (matching.length === 0 || hints & dns.ALL)
+  if (!isMapping) return matching
+  return [...matching, ...entries.filter(e => e.family === 4).map(toMapped)]
 }
 
 const notFound = hostname =>
@@ -75,9 +90,7 @@ const createLookup = lookup => (hostname, rawOptions, rawCallback) => {
       return callback(new ReservedAddressRangeError({ url: hostname }))
     }
 
-    const picked = wantedFamily
-      ? entries.filter(entry => entry.family === wantedFamily)
-      : entries
+    const picked = selectFamily(entries, wantedFamily, resolverOptions.hints)
     if (picked.length === 0) return callback(notFound(hostname))
     if (all) return callback(null, picked)
     callback(null, picked[0].address, picked[0].family)

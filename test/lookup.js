@@ -1,6 +1,7 @@
 'use strict'
 
 const { default: test } = require('ava')
+const dns = require('dns')
 
 const { createLookup, ReservedAddressRangeError } = require('../src')
 
@@ -293,4 +294,31 @@ test('a resolver that answers and then throws keeps its answer', async t => {
     throw new Error('late')
   })
   t.is((await lookupWith(lookup, {})).address, '1.1.1.1')
+})
+
+test('V4MAPPED answers IPv4 addresses as IPv6 ones, as dns.lookup does', async t => {
+  const mapped = { address: '::ffff:1.1.1.1', family: 6 }
+  const onlyV4 = createLookup(answering([BOTH_FAMILIES[0]]))
+  const both = createLookup(answering(BOTH_FAMILIES))
+  const addressesOf = async (lookup, options) =>
+    (await lookupWith(lookup, { ...options, all: true })).address
+
+  t.deepEqual(await addressesOf(onlyV4, { family: 6, hints: dns.V4MAPPED }), [
+    mapped
+  ])
+  t.deepEqual(await addressesOf(both, { family: 6, hints: dns.V4MAPPED }), [
+    BOTH_FAMILIES[1]
+  ])
+  t.deepEqual(
+    await addressesOf(both, { family: 6, hints: dns.V4MAPPED | dns.ALL }),
+    [BOTH_FAMILIES[1], mapped]
+  )
+  t.deepEqual(
+    await addressesOf(both, { family: 4, hints: dns.V4MAPPED | dns.ALL }),
+    [BOTH_FAMILIES[0]]
+  )
+  for (const hints of [undefined, dns.ALL, dns.ADDRCONFIG]) {
+    const { error } = await lookupWith(onlyV4, { family: 6, hints })
+    t.is(error.code, 'ENOTFOUND', String(hints))
+  }
 })
