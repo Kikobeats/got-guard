@@ -4,13 +4,13 @@ const ip = require('ipaddr.js')
 
 const GLOBAL_UNICAST_IPV6 = ip.parseCIDR('2000::/3')
 
-const isUnallocatedIpv6 = parsed =>
+const isIpv6OutsideGlobalUnicast = parsed =>
   parsed.kind() === 'ipv6' && !parsed.match(GLOBAL_UNICAST_IPV6)
 
 const isReserved = address => {
   try {
     const parsed = ip.process(address)
-    return parsed.range() !== 'unicast' || isUnallocatedIpv6(parsed)
+    return parsed.range() !== 'unicast' || isIpv6OutsideGlobalUnicast(parsed)
   } catch {
     return true
   }
