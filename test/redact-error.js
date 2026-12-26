@@ -356,7 +356,7 @@ test('a stack that no longer matches its message names no secret', t => {
   const error = redactError(
     statusFailure({
       message: `[api] GET /?token=${SECRET}`,
-      stack: `HTTPError: GET /?token=${SECRET}\n    at first (a.js:1:1)`
+      stack: `HTTPError: failed at GET /?token=${SECRET}\n    at first (a.js:1:1)`
     })
   )
   t.is(

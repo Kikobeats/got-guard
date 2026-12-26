@@ -73,7 +73,7 @@ The addresses of a hostname. `dns` needs a `lookupAsync(hostname, { all: true })
 
 ### ReservedAddressRangeError
 
-The error of a refused address. Its `code` is `ERESERVEDADDRESSRANGE`.
+The error of a refused address. Its `code` is `ERESERVEDADDRESSRANGE`, also exposed as `ReservedAddressRangeError.CODE`.
 
 ### redactError(error)
 

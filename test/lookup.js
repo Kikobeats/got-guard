@@ -2,7 +2,7 @@
 
 const { default: test } = require('ava')
 
-const { createLookup } = require('../src')
+const { createLookup, ReservedAddressRangeError } = require('../src')
 
 const answering =
   (...answer) =>
@@ -47,6 +47,7 @@ test('the whole answer is refused when any address in it is reserved', async t =
   const { error, address } = await lookupWith(lookup, { all: true })
 
   t.is(error.code, 'ERESERVEDADDRESSRANGE')
+  t.is(ReservedAddressRangeError.CODE, error.code)
   t.is(
     error.message,
     'ERESERVEDADDRESSRANGE, The url `rebind.test` is not resolving to unicast IP address'
