@@ -378,3 +378,11 @@ test('a parsed URL is removed even with text after it', t => {
   t.is(error.message, 'Unexpected token (retried)')
   namesNoSecret(t, error)
 })
+
+test('only a status failure is renamed after its response', t => {
+  const error = Object.assign(new Error('read failed'), {
+    name: 'ReadError',
+    response: { statusCode: 200, statusMessage: 'OK' }
+  })
+  t.is(redactError(error).message, 'read failed')
+})

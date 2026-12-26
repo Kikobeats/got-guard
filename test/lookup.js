@@ -269,3 +269,27 @@ test('the resolver receives the other options of the caller', async t => {
 
   t.deepEqual(calls, [{ hints: 1024, order: 'ipv6first', all: true }])
 })
+
+test('a resolver that answers nothing is not found', async t => {
+  for (const answer of [[], [undefined], [null]]) {
+    const { error } = await lookupWith(createLookup(answering(...answer)), {})
+    t.is(error.code, 'ENOTFOUND')
+  }
+})
+
+test('a single answer takes the family the resolver passes with it', async t => {
+  const address = '::ffff:1.1.1.1'
+  t.deepEqual(await lookupWith(createLookup(answering(address, 4)), 4), {
+    error: null,
+    address,
+    family: 4
+  })
+})
+
+test('a resolver that answers and then throws keeps its answer', async t => {
+  const lookup = createLookup((hostname, options, callback) => {
+    callback(null, [{ address: '1.1.1.1', family: 4 }])
+    throw new Error('late')
+  })
+  t.is((await lookupWith(lookup, {})).address, '1.1.1.1')
+})

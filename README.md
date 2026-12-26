@@ -33,7 +33,7 @@ client('http://localhost:3000/?token=secret').catch(error => console.log(error.c
 
 Give the client its own agents. Node.js reuses an open socket without a lookup, so a socket that other code opened through the global agent would skip the guard.
 
-Node.js never calls the lookup for a URL whose host is already an address, such as `http://127.0.0.1`. Check those before the request and before each redirect:
+Node.js never calls the lookup for a URL whose host is already an address, such as `http://127.0.0.1`. Check those in a `beforeRequest` hook, which got also runs before each redirect:
 
 ```js
 const { ReservedAddressRangeError, isReserved, literalAddresses } = require('@kikobeats/got-guard')
@@ -44,9 +44,7 @@ const refuseReservedLiteral = ({ url }) => {
   }
 }
 
-module.exports = {
-  hooks: { beforeRequest: [refuseReservedLiteral], beforeRedirect: [refuseReservedLiteral] }
-}
+module.exports = { hooks: { beforeRequest: [refuseReservedLiteral] } }
 ```
 
 A proxy resolves the target by itself, so the lookup never sees it either. Use `resolvesToReserved` before a proxied request.
