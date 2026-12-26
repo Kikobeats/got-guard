@@ -3,10 +3,15 @@
 const ReservedAddressRangeError = require('./reserved-address-error')
 const { isReserved } = require('./addresses')
 
-const isFamily = family => family === 4 || family === 6
+const FAMILIES = new Map([
+  [4, 4],
+  [6, 6],
+  ['IPv4', 4],
+  ['IPv6', 6]
+])
 
 const familyOf = (address, declared) =>
-  isFamily(declared) ? declared : address.includes(':') ? 6 : 4
+  FAMILIES.get(declared) ?? (address.includes(':') ? 6 : 4)
 
 const toEntries = (result, resultFamily) => {
   const entries = []
@@ -40,11 +45,11 @@ const once = fn => {
   }
 }
 
-const lookupOutsideTry = (lookup, hostname, deliver) => {
+const lookupOutsideTry = (lookup, hostname, options, deliver) => {
   let isInsideTry = true
   let answer
   try {
-    lookup(hostname, { all: true }, (...args) => {
+    lookup(hostname, options, (...args) => {
       if (isInsideTry) answer ??= args
       else deliver(...args)
     })
@@ -56,7 +61,11 @@ const lookupOutsideTry = (lookup, hostname, deliver) => {
 }
 
 const createLookup = lookup => (hostname, rawOptions, rawCallback) => {
-  const [{ family, all }, callback] = toLookupArgs(rawOptions, rawCallback)
+  const [{ family, all, ...resolverOptions }, callback] = toLookupArgs(
+    rawOptions,
+    rawCallback
+  )
+  const wantedFamily = FAMILIES.get(family)
 
   const decide = (error, result, resultFamily) => {
     if (error) return callback(error)
@@ -66,15 +75,20 @@ const createLookup = lookup => (hostname, rawOptions, rawCallback) => {
       return callback(new ReservedAddressRangeError({ url: hostname }))
     }
 
-    const picked = isFamily(family)
-      ? entries.filter(entry => entry.family === family)
+    const picked = wantedFamily
+      ? entries.filter(entry => entry.family === wantedFamily)
       : entries
     if (picked.length === 0) return callback(notFound(hostname))
     if (all) return callback(null, picked)
     callback(null, picked[0].address, picked[0].family)
   }
 
-  lookupOutsideTry(lookup, hostname, once(decide))
+  lookupOutsideTry(
+    lookup,
+    hostname,
+    { ...resolverOptions, all: true },
+    once(decide)
+  )
 }
 
 module.exports = { createLookup, toLookupArgs }

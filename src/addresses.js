@@ -2,15 +2,15 @@
 
 const ip = require('ipaddr.js')
 
-const IPV4_COMPATIBLE_IPV6 = ip.parseCIDR('::/96')
+const GLOBAL_UNICAST_IPV6 = ip.parseCIDR('2000::/3')
 
-const isIpv4CompatibleIpv6 = parsed =>
-  parsed.kind() === 'ipv6' && parsed.match(IPV4_COMPATIBLE_IPV6)
+const isUnallocatedIpv6 = parsed =>
+  parsed.kind() === 'ipv6' && !parsed.match(GLOBAL_UNICAST_IPV6)
 
 const isReserved = address => {
   try {
     const parsed = ip.process(address)
-    return parsed.range() !== 'unicast' || isIpv4CompatibleIpv6(parsed)
+    return parsed.range() !== 'unicast' || isUnallocatedIpv6(parsed)
   } catch {
     return true
   }
@@ -23,7 +23,7 @@ const withoutBrackets = hostname =>
 
 const literalAddresses = hostname => {
   if (typeof hostname !== 'string') return
-  if (ip.IPv4.isIPv4(hostname)) return [hostname]
+  if (ip.IPv4.isValid(hostname)) return [hostname]
   const address = withoutBrackets(hostname)
   if (ip.IPv6.isValid(address)) return [address]
 }

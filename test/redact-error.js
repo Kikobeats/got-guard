@@ -336,3 +336,45 @@ test('an error that only shares the name of a status failure keeps its message',
   })
   t.is(redactError(error).message, 'from elsewhere')
 })
+
+const statusFailure = ({ message, stack }) =>
+  Object.assign(new Error(message), {
+    name: 'HTTPError',
+    response: { statusCode: 403, statusMessage: 'Forbidden' },
+    stack
+  })
+
+test('an error without a stack is redacted', t => {
+  const error = redactError(
+    statusFailure({ message: `GET /?token=${SECRET}`, stack: undefined })
+  )
+  t.is(error.stack, 'HTTPError: Response code 403 (Forbidden)')
+  namesNoSecret(t, error)
+})
+
+test('a stack that no longer matches its message names no secret', t => {
+  const error = redactError(
+    statusFailure({
+      message: `[api] GET /?token=${SECRET}`,
+      stack: `HTTPError: GET /?token=${SECRET}\n    at first (a.js:1:1)`
+    })
+  )
+  t.is(
+    error.stack,
+    'HTTPError: Response code 403 (Forbidden)\n    at first (a.js:1:1)'
+  )
+  namesNoSecret(t, error)
+})
+
+test('a parsed URL is removed even with text after it', t => {
+  const error = redactError(
+    Object.assign(
+      new Error(
+        `Unexpected token in "https://a.test/?token=${SECRET}" (retried)`
+      ),
+      { name: 'ParseError' }
+    )
+  )
+  t.is(error.message, 'Unexpected token (retried)')
+  namesNoSecret(t, error)
+})

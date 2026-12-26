@@ -76,8 +76,15 @@ test('an IPv6 address that carries an IPv4 one is reserved', t => {
   t.false(isReserved('2606:4700:4700::1111'))
 })
 
+test('IPv6 space outside global unicast is reserved', t => {
+  for (const address of ['100:0:0:1::1', '1234::1', '4000::1', '::1:0:0:1']) {
+    t.true(isReserved(address), address)
+  }
+})
+
 test('a literal is an IPv4 address or an IPv6 one, with brackets or without', t => {
   t.deepEqual(literalAddresses('1.1.1.1'), ['1.1.1.1'])
+  t.deepEqual(literalAddresses('127.1'), ['127.1'])
   t.deepEqual(literalAddresses('[::1]'), ['::1'])
   t.deepEqual(literalAddresses('::1'), ['::1'])
   for (const hostname of [
@@ -85,6 +92,7 @@ test('a literal is an IPv4 address or an IPv6 one, with brackets or without', t 
     1,
     undefined,
     'example.com',
+    '999.1.1.1',
     '[not-an-ip]',
     '[::1',
     '[::1x',

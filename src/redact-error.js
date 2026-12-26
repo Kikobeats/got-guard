@@ -6,7 +6,9 @@ const REQUEST_DETAILS = ['options', 'input', 'base']
 
 const PARSING_METHODS = ['json', 'text']
 
-const PARSED_URL = / in "[^"]*"$/
+const PARSED_URL = / in "https?:\/\/[^"]*"/g
+
+const STACK_FRAME = /^\s+at /
 
 const messageOf = error => {
   if (error.name === 'HTTPError' && error.response) {
@@ -18,9 +20,10 @@ const messageOf = error => {
 }
 
 const rewriteMessage = (error, message) => {
-  const { message: original, stack } = error
+  const frames =
+    error.stack?.split('\n').filter(line => STACK_FRAME.test(line)) ?? []
   error.message = message
-  error.stack = stack.replace(original, () => message)
+  error.stack = [`${error.name}: ${message}`, ...frames].join('\n')
 }
 
 const hide = (error, property) => {

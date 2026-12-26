@@ -233,3 +233,39 @@ test('a declared family is kept when the address spells the other one', async t 
     ...labeled
   })
 })
+
+test('a family can be named the way Node.js names it', async t => {
+  const lookup = createLookup(answering(BOTH_FAMILIES))
+  for (const [family, expected] of [
+    ['IPv4', BOTH_FAMILIES[0]],
+    ['IPv6', BOTH_FAMILIES[1]]
+  ]) {
+    t.deepEqual(await lookupWith(lookup, { family }), {
+      error: null,
+      ...expected
+    })
+  }
+  const mapped = { address: '::ffff:1.1.1.1', family: 'IPv4' }
+  t.deepEqual(await lookupWith(createLookup(answering([mapped])), 4), {
+    error: null,
+    address: mapped.address,
+    family: 4
+  })
+})
+
+test('the resolver receives the other options of the caller', async t => {
+  const calls = []
+  const lookup = createLookup((hostname, options, callback) => {
+    calls.push(options)
+    callback(null, BOTH_FAMILIES)
+  })
+
+  await lookupWith(lookup, {
+    family: 6,
+    all: false,
+    hints: 1024,
+    order: 'ipv6first'
+  })
+
+  t.deepEqual(calls, [{ hints: 1024, order: 'ipv6first', all: true }])
+})

@@ -13,10 +13,16 @@ npm install @kikobeats/got-guard
 ```js
 const { createLookup, redactBypassedErrors, redactError } = require('@kikobeats/got-guard')
 const { default: got } = require('got')
+const https = require('https')
+const http = require('http')
 const dns = require('dns')
 
 const client = got.extend({
   dnsLookup: createLookup(dns.lookup),
+  agent: {
+    http: new http.Agent({ keepAlive: true }),
+    https: new https.Agent({ keepAlive: true })
+  },
   handlers: [redactBypassedErrors],
   hooks: { beforeRetry: [redactError], beforeError: [redactError] }
 })
@@ -25,6 +31,8 @@ client('http://localhost:3000/?token=secret').catch(error => console.log(error.c
 // => ERESERVEDADDRESSRANGE
 ```
 
+Give the client its own agents. Node.js reuses an open socket without a lookup, so a socket that other code opened through the global agent would skip the guard.
+
 Node.js never calls the lookup for a URL whose host is already an address, such as `http://127.0.0.1`. Check those before the request and before each redirect:
 
 ```js
@@ -32,7 +40,7 @@ const { ReservedAddressRangeError, isReserved, literalAddresses } = require('@ki
 
 const refuseReservedLiteral = ({ url }) => {
   if (literalAddresses(url.hostname)?.some(isReserved)) {
-    throw new ReservedAddressRangeError({ url: url.href })
+    throw new ReservedAddressRangeError({ url: url.hostname })
   }
 }
 
@@ -47,7 +55,7 @@ A proxy resolves the target by itself, so the lookup never sees it either. Use `
 
 ### createLookup(lookup)
 
-Wraps a `dns.lookup` compatible function. It resolves the name once, refuses the whole answer when any address in it is reserved, and gives the socket the addresses it checked.
+Wraps a `dns.lookup` compatible function. It resolves the name once, passing your other lookup options on, refuses the whole answer when any address in it is reserved, and gives the socket the addresses it checked.
 
 ### isReserved(address)
 
