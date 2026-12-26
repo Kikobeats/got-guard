@@ -36,7 +36,10 @@ const selectFamily = (entries, family, hints) => {
     hints & dns.V4MAPPED &&
     (matching.length === 0 || hints & dns.ALL)
   if (!isMapping) return matching
-  return [...matching, ...entries.filter(e => e.family === 4).map(toMapped)]
+  return [
+    ...matching,
+    ...entries.filter(entry => entry.family === 4).map(toMapped)
+  ]
 }
 
 const notFound = hostname =>
