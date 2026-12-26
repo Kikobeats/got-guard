@@ -14,9 +14,8 @@ const STACK_FRAME = /^\s+at /
 const safeMessageOf = error => {
   if (error.name === 'HTTPError' && error.response) {
     const { statusCode } = error.response
-    return `Response code ${statusCode} (${
-      STATUS_CODES[statusCode] ?? 'Unknown'
-    })`
+    const statusText = STATUS_CODES[statusCode] ?? 'Unknown'
+    return `Response code ${statusCode} (${statusText})`
   }
   if (error.name === 'ParseError') return error.message.replace(PARSED_URL, '')
 }
