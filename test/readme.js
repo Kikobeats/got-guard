@@ -79,3 +79,15 @@ test('the literal hooks refuse a literal and a redirect to one, naming no secret
     t.false(inspect(error, { depth: 10 }).includes(SECRET))
   }
 })
+
+test('the usage client shares no global agent, for either protocol', t => {
+  const { agent } = createClient().defaults.options
+
+  for (const [protocol, { globalAgent, Agent }] of Object.entries({
+    http: require('http'),
+    https: require('https')
+  })) {
+    t.true(agent[protocol] instanceof Agent, protocol)
+    t.not(agent[protocol], globalAgent, protocol)
+  }
+})
