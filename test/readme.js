@@ -5,6 +5,7 @@ const { default: test } = require('ava')
 const { compileFunction } = require('vm')
 const { readFileSync } = require('fs')
 const { inspect } = require('util')
+const https = require('https')
 const http = require('http')
 const path = require('path')
 
@@ -84,8 +85,8 @@ test('the usage client shares no global agent, for either protocol', t => {
   const { agent } = createClient().defaults.options
 
   for (const [protocol, { globalAgent, Agent }] of Object.entries({
-    http: require('http'),
-    https: require('https')
+    http,
+    https
   })) {
     t.true(agent[protocol] instanceof Agent, protocol)
     t.not(agent[protocol], globalAgent, protocol)
