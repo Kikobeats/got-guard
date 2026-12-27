@@ -57,7 +57,13 @@ const stub = (dir, name, body) =>
 
 const releaseStep = async (
   t,
-  { released, published, announced, publishing = 'exit 0' }
+  {
+    releases = ['1.2.3'],
+    published = true,
+    announced = true,
+    ciPublish = 0,
+    pnpmPublish = 0
+  } = {}
 ) => {
   const dir = tmpdir(t)
   const calls = path.join(dir, '.git', 'calls')
@@ -66,26 +72,31 @@ const releaseStep = async (
     git(dir, 'commit', '-q', '--allow-empty', '-m', message)
 
   await git(dir, 'init', '-q')
-  fs.writeFileSync(
-    path.join(dir, 'package.json'),
-    JSON.stringify({ name: 'pkg', version: '1.2.3' })
-  )
   await commit('feat: guard')
   const sha = await git(dir, 'rev-parse', 'HEAD')
-  if (released) {
-    await commit('chore(release): 1.2.3')
-    await git(dir, 'tag', '-a', 'v1.2.3', '-m', 'v1.2.3')
-    await commit('docs: later')
+
+  for (const version of releases) {
+    fs.writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({ name: 'pkg', version })
+    )
+    await git(dir, 'add', 'package.json')
+    await commit(`chore(release): ${version}`)
+    await git(dir, 'tag', '-a', `v${version}`, '-m', `v${version}`)
   }
 
-  stub(dir, 'npm', `${record('npm')}\n${published ? 'echo 1.2.3' : 'exit 1'}`)
-  stub(dir, 'gh', `${record('gh')}\nexit ${announced ? 0 : 1}`)
+  stub(dir, 'npm', `${record('npm')}\n${published ? 'echo found' : 'exit 1'}`)
+  stub(
+    dir,
+    'gh',
+    `${record('gh')}\n[ "$2" != view ] || exit ${announced ? 0 : 1}`
+  )
   stub(
     dir,
     'pnpm',
-    `${record(
-      'pnpm'
-    )}\ngit log -1 --format='tree %s' >> ${calls}\n${publishing}`
+    `${record('pnpm')}
+git log -1 --format='tree %s' >> ${calls}
+case $1 in exec) exit ${ciPublish} ;; publish) exit ${pnpmPublish} ;; esac`
   )
 
   const step = jobs.release.steps.find(step => step.name === 'Release')
@@ -134,59 +145,66 @@ test('every job checks out the full history of the latest master', t => {
   }
 })
 
+const NPM_VIEW = 'npm view pkg@1.2.3 version'
+const GH_VIEW = 'gh release view v1.2.3'
+const GH_CREATE = 'gh release create v1.2.3 --verify-tag --generate-notes'
+const CI_PUBLISH = ['pnpm exec ci-publish', 'tree chore(release): 1.2.3']
+const fallback = distTag => [
+  `pnpm publish --access=public --no-git-checks --tag ${distTag}`,
+  'tree chore(release): 1.2.3'
+]
+
 test('a commit no release contains is released', async t => {
-  t.deepEqual(await releaseStep(t, { released: false }), [
+  t.deepEqual(await releaseStep(t, { releases: [] }), [
     'pnpm release',
     'tree feat: guard'
   ])
 })
 
-for (const { title, published, announced, expected } of [
+for (const { title, expected, ...options } of [
   {
     title: 'a released commit is not released again',
-    published: true,
-    announced: true,
-    expected: ['npm view pkg@1.2.3 version', 'gh release view v1.2.3']
+    expected: [NPM_VIEW, GH_VIEW]
   },
   {
     title: 'a version missing from npm is published from its tag',
     published: false,
-    announced: true,
-    expected: [
-      'npm view pkg@1.2.3 version',
-      'pnpm exec ci-publish',
-      'tree chore(release): 1.2.3',
-      'gh release view v1.2.3'
-    ]
+    expected: [NPM_VIEW, ...CI_PUBLISH, GH_VIEW]
+  },
+  {
+    title: 'pnpm publishes what ci-publish could not',
+    published: false,
+    ciPublish: 1,
+    expected: [NPM_VIEW, ...CI_PUBLISH, ...fallback('latest'), GH_VIEW]
   },
   {
     title: 'a release missing from GitHub is announced',
-    published: true,
     announced: false,
+    expected: [NPM_VIEW, GH_VIEW, `${GH_CREATE} --latest=true`]
+  },
+  {
+    title: 'a superseded release is repaired without taking over latest',
+    releases: ['1.2.3', '1.10.0'],
+    published: false,
+    announced: false,
+    ciPublish: 1,
     expected: [
-      'npm view pkg@1.2.3 version',
-      'gh release view v1.2.3',
-      'pnpm release:github',
-      'tree docs: later'
+      NPM_VIEW,
+      ...CI_PUBLISH,
+      ...fallback('backfill'),
+      GH_VIEW,
+      `${GH_CREATE} --latest=false`
     ]
   }
 ]) {
   test(title, async t => {
-    t.deepEqual(
-      await releaseStep(t, { released: true, published, announced }),
-      expected
-    )
+    t.deepEqual(await releaseStep(t, options), expected)
   })
 }
 
 test('a publish that fails again fails the step', async t => {
   await t.throwsAsync(
-    releaseStep(t, {
-      released: true,
-      published: false,
-      announced: true,
-      publishing: 'exit 1'
-    })
+    releaseStep(t, { published: false, ciPublish: 1, pnpmPublish: 1 })
   )
 })
 

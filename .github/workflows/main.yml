@@ -86,11 +86,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          if [ -n "$(git tag --contains "$GITHUB_SHA")" ]; then
-            package=$(node -p "const { name, version } = require('./package.json'); name + '@' + version")
-            tag="v${package##*@}"
-            [ -n "$(npm view "$package" version)" ] || { git checkout -q "$tag" && pnpm exec ci-publish; }
-            gh release view "$tag" > /dev/null || pnpm release:github
+          tag=$(git tag --contains "$GITHUB_SHA" --sort=v:refname | head -n 1)
+          if [ -n "$tag" ]; then
+            latest=false
+            dist_tag=backfill
+            if [ "$tag" = "$(git tag --sort=-v:refname | head -n 1)" ]; then
+              latest=true
+              dist_tag=latest
+            fi
+            git checkout -q "$tag"
+            name=$(node -p "require('./package.json').name")
+            [ -n "$(npm view "$name@${tag#v}" version)" ] || pnpm exec ci-publish || pnpm publish --access=public --no-git-checks --tag "$dist_tag"
+            gh release view "$tag" > /dev/null || gh release create "$tag" --verify-tag --generate-notes --latest="$latest"
             exit 0
           fi
           pnpm release
