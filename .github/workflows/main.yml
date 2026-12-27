@@ -41,8 +41,7 @@ jobs:
           git config --global user.name "${{ secrets.GIT_USERNAME }}"
           pnpm contributors
       - name: Push changes
-        run: |
-          git push origin ${{ github.head_ref }}
+        run: git push origin
 
   release:
     if: |
@@ -87,10 +86,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          if git log -1 --format='%s' | grep -qE '^chore\(release\)'; then
+          if [ -n "$(git tag --contains "$GITHUB_SHA")" ]; then
             package=$(node -p "const { name, version } = require('./package.json'); name + '@' + version")
-            [ -n "$(npm view "$package" version)" ] || pnpm exec ci-publish
-            gh release view "v${package##*@}" > /dev/null || pnpm release:github
+            tag="v${package##*@}"
+            [ -n "$(npm view "$package" version)" ] || { git checkout -q "$tag" && pnpm exec ci-publish; }
+            gh release view "$tag" > /dev/null || pnpm release:github
             exit 0
           fi
           pnpm release
