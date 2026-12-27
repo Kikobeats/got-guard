@@ -13,7 +13,7 @@ const pkg = require('../package.json')
 const exec = promisify(execFile)
 const ROOT = path.join(__dirname, '..')
 
-const { jobs } = parse(
+const { concurrency, jobs } = parse(
   fs.readFileSync(path.join(ROOT, '.github/workflows/main.yml'), 'utf8')
 )
 
@@ -55,11 +55,12 @@ const stub = (dir, name, body) =>
     mode: 0o755
   })
 
-const releaseStep = async (t, { subject, published }) => {
+const releaseStep = async (t, { subject, published, announced }) => {
   const dir = tmpdir(t)
   const calls = path.join(dir, 'calls')
   const registry = published ? 'echo 1.2.3' : 'exit 1'
   stub(dir, 'npm', `echo "npm $*" >> ${calls}\n${registry}`)
+  stub(dir, 'gh', `echo "gh $*" >> ${calls}\nexit ${announced ? 0 : 1}`)
   stub(dir, 'pnpm', `echo "pnpm $*" >> ${calls}`)
   fs.writeFileSync(
     path.join(dir, 'package.json'),
@@ -118,24 +119,44 @@ test('a regular tip is released', async t => {
   ])
 })
 
-test('a published release tip is left alone', async t => {
-  t.deepEqual(
-    await releaseStep(t, {
+for (const { title, published, announced, repairs } of [
+  {
+    title: 'a finished release tip is left alone',
+    published: true,
+    announced: true,
+    repairs: []
+  },
+  {
+    title: 'an unpublished release tip is published',
+    published: false,
+    announced: true,
+    repairs: ['pnpm exec ci-publish']
+  },
+  {
+    title: 'a release tip missing from GitHub is announced',
+    published: true,
+    announced: false,
+    repairs: ['pnpm release:github']
+  }
+]) {
+  test(title, async t => {
+    const calls = await releaseStep(t, {
       subject: 'chore(release): 1.2.3',
-      published: true
-    }),
-    ['npm view pkg@1.2.3 version']
-  )
-})
+      published,
+      announced
+    })
+    t.true(calls.includes('npm view pkg@1.2.3 version'))
+    t.true(calls.includes('gh release view v1.2.3'))
+    t.deepEqual(
+      calls.filter(call => call.startsWith('pnpm')),
+      repairs
+    )
+  })
+}
 
-test('an unpublished release tip is published', async t => {
-  t.deepEqual(
-    await releaseStep(t, {
-      subject: 'chore(release): 1.2.3',
-      published: false
-    }),
-    ['npm view pkg@1.2.3 version', 'pnpm exec ci-publish']
-  )
+test('a pending release run is never replaced by a newer one', t => {
+  t.is(concurrency.queue, 'max')
+  t.false(concurrency['cancel-in-progress'])
 })
 
 test('a rejected release push leaves no tag behind', async t => {
