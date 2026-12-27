@@ -93,4 +93,7 @@ The `[options, callback]` of a lookup, whatever form the caller used.
 
 ## License
 
-**@kikobeats/got-guard** © [Kiko Beats](https://kikobeats.com), released under the [MIT](https://github.com/Kikobeats/got-guard/blob/master/LICENSE.md) License.
+**@kikobeats/got-guard** © [Kiko Beats](https://kikobeats.com), released under the [MIT](https://github.com/Kikobeats/got-guard/blob/master/LICENSE.md) License.<br>
+Authored and maintained by [Kiko Beats](https://kikobeats.com) with help from [contributors](https://github.com/Kikobeats/got-guard/contributors).
+
+> [kikobeats.com](https://kikobeats.com) · GitHub [Kiko Beats](https://github.com/Kikobeats) · X [@Kikobeats](https://x.com/Kikobeats)
