@@ -11,6 +11,8 @@ const pkg = require('../package.json')
 
 const exec = promisify(execFile)
 const ROOT = path.join(__dirname, '..')
+const CALLS = '.git/calls'
+const SANDBOX_PREFIX_WITH_SPACE = 'automate release-'
 
 const workflow = fs.readFileSync(
   path.join(ROOT, '.github/workflows/main.yml'),
@@ -45,8 +47,16 @@ const GIT_ENV = {
   GIT_CONFIG_NOSYSTEM: '1'
 }
 
+const withoutGitVariables = env =>
+  Object.fromEntries(
+    Object.entries(env).filter(([name]) => !name.startsWith('GIT_'))
+  )
+
 const run = (cwd, file, args, env) =>
-  exec(file, args, { cwd, env: { ...process.env, ...GIT_ENV, ...env } })
+  exec(file, args, {
+    cwd,
+    env: { ...withoutGitVariables(process.env), ...GIT_ENV, ...env }
+  })
 
 const git = async (cwd, ...args) => (await run(cwd, 'git', args)).stdout.trim()
 
@@ -54,7 +64,7 @@ const commit = (cwd, message) =>
   git(cwd, 'commit', '-q', '--allow-empty', '-m', message)
 
 const tmpdir = t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'automate-release-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), SANDBOX_PREFIX_WITH_SPACE))
   t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }))
   return dir
 }
@@ -114,8 +124,8 @@ const releaseStep = async (
   } = {}
 ) => {
   const dir = tmpdir(t)
-  const calls = path.join(dir, '.git', 'calls')
-  const record = name => `echo "${name} $*" >> ${calls}`
+  const calls = path.join(dir, CALLS)
+  const record = name => `echo "${name} $*" >> ${CALLS}`
   await git(dir, 'init', '-q')
   await commit(dir, 'feat: guard')
   const sha = await git(dir, 'rev-parse', 'HEAD')
@@ -165,11 +175,11 @@ case $2 in view) exit ${announced ? 0 : 1} ;; create) exit ${creation} ;; esac`
     dir,
     'pnpm',
     `${record('pnpm')}
-git log -1 --format='tree %s' >> ${calls}
-[ ! -e dist ] || echo "stale dist" >> ${calls}
-[ -n "$GH_TOKEN$NPM_TOKEN" ] || echo "without tokens" >> ${calls}
+git log -1 --format='tree %s' >> ${CALLS}
+[ ! -e dist ] || echo "stale dist" >> ${CALLS}
+[ -n "$GH_TOKEN$NPM_TOKEN" ] || echo "without tokens" >> ${CALLS}
 case $1 in
-  exec) echo "dist-tag $npm_config_tag" >> ${calls}; exit ${ciPublish} ;;
+  exec) echo "dist-tag $npm_config_tag" >> ${CALLS}; exit ${ciPublish} ;;
   publish) exit ${pnpmPublish} ;;
   test) exit ${tagTests} ;;
 esac`
@@ -429,7 +439,98 @@ test('the publish fallback ignores the lockfile an install leaves behind', t => 
   t.regex(pkg.scripts.postrelease, /pnpm publish [^)]*--no-git-checks/)
 })
 
+const PUBLISH = 'pnpm publish --access=public --no-git-checks'
+const PUSHED = ['pnpm release:tags', 'pnpm release:github']
+
+for (const { title, failing, expected, fails = false } of [
+  {
+    title: 'a release publishes once when ci-publish works',
+    failing: [],
+    expected: [...PUSHED, 'ci-publish']
+  },
+  {
+    title: 'a release falls back to pnpm when ci-publish fails',
+    failing: ['ci-publish'],
+    expected: [...PUSHED, 'ci-publish', PUBLISH]
+  },
+  {
+    title: 'a release that no publisher can publish fails',
+    failing: ['ci-publish', 'publish'],
+    expected: [...PUSHED, 'ci-publish', PUBLISH],
+    fails: true
+  },
+  {
+    title: 'a rejected push publishes nothing',
+    failing: ['release:tags'],
+    expected: PUSHED.slice(0, 1),
+    fails: true
+  },
+  {
+    title: 'a failed GitHub release publishes nothing',
+    failing: ['release:github'],
+    expected: PUSHED,
+    fails: true
+  }
+]) {
+  test(title, async t => {
+    const dir = tmpdir(t)
+    const calls = path.join(dir, 'calls')
+    const patterns = [...failing, "''"].join('|')
+    stub(
+      dir,
+      'pnpm',
+      `echo "pnpm $*" >> calls\ncase $1 in ${patterns}) exit 1 ;; esac`
+    )
+    stub(
+      dir,
+      'ci-publish',
+      `echo ci-publish >> calls; exit ${Number(failing.includes('ci-publish'))}`
+    )
+
+    const release = run(dir, 'sh', ['-c', pkg.scripts.postrelease], {
+      PATH: `${dir}:${process.env.PATH}`
+    })
+    await (fails ? t.throwsAsync(release) : release)
+
+    t.deepEqual(fs.readFileSync(calls, 'utf8').trim().split('\n'), expected)
+  })
+}
+
 test('the changelog preset is a declared dependency', t => {
   const [, preset] = pkg.scripts['release:changelog'].match(/-p (\S+)/)
   t.truthy(pkg.devDependencies[`conventional-changelog-${preset}`])
 })
+
+test('only the git variables are stripped from the environment', t => {
+  t.deepEqual(
+    withoutGitVariables({
+      GIT_DIR: '.git',
+      GIT_INDEX_FILE: 'index',
+      GIT_WORK_TREE: '.',
+      GITHUB_SHA: 'sha',
+      PATH: '/bin'
+    }),
+    { GITHUB_SHA: 'sha', PATH: '/bin' }
+  )
+})
+
+test.serial(
+  'an inherited git environment does not reach the sandbox',
+  async t => {
+    const outer = tmpdir(t)
+    const inner = tmpdir(t)
+    await git(outer, 'init', '-q')
+    const { env } = process
+    t.teardown(() => {
+      process.env = env
+    })
+
+    process.env = { ...env, GIT_DIR: path.join(outer, '.git') }
+    await git(inner, 'init', '-q')
+    await commit(inner, 'feat: sandbox')
+
+    t.is(await git(inner, 'log', '-1', '--format=%s'), 'feat: sandbox')
+    t.true(fs.existsSync(path.join(inner, '.git')))
+    t.is(await git(outer, 'for-each-ref'), '')
+  }
+)
