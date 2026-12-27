@@ -12,6 +12,7 @@ const pkg = require('../package.json')
 const exec = promisify(execFile)
 const ROOT = path.join(__dirname, '..')
 const CALLS = '.git/calls'
+const SANDBOX_PREFIX_WITH_SPACE = 'automate release-'
 
 const workflow = fs.readFileSync(
   path.join(ROOT, '.github/workflows/main.yml'),
@@ -63,7 +64,7 @@ const commit = (cwd, message) =>
   git(cwd, 'commit', '-q', '--allow-empty', '-m', message)
 
 const tmpdir = t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'automate release-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), SANDBOX_PREFIX_WITH_SPACE))
   t.teardown(() => fs.rmSync(dir, { recursive: true, force: true }))
   return dir
 }
