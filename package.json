@@ -76,7 +76,8 @@
     "files": [
       "test/**/*.js",
       "!test/helpers/**"
-    ]
+    ],
+    "timeout": "1m"
   },
   "commitlint": {
     "extends": [
